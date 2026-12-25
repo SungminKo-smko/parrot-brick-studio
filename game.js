@@ -410,7 +410,7 @@ function drawStage(){let fitBlocks=blocks.concat(mode==='guide'&&target(step)?[t
  let {ctx,w,h}=r;
  ctx.save();ctx.translate(w*.5,h*.65);ctx.scale(1,.46);let g=ctx.createRadialGradient(0,0,0,0,0,Math.min(w,h)*.52);g.addColorStop(0,'#4c462646');g.addColorStop(1,'#4c462600');ctx.fillStyle=g;ctx.fillRect(-w,-h,2*w,2*h);ctx.restore();
  r.board();[...blocks].sort((a,b)=>a.y-b.y||r.proj(a.x+a.w/2,0,a.z+a.d/2)[2]-r.proj(b.x+b.w/2,0,b.z+b.d/2)[2]).forEach(b=>{r.brick(b);r.render()});
- let t=mode==='guide'&&canBuild()?target(step):null;if(t)r.brick(t,.87,true);
+ let t=mode==='guide'&&canBuild()?target(step):null;if(t){const snapped=!!trayDrag?.snapping&&selected===t.t;r.brick(t,snapped?1:.87,!snapped);}
  if(hover&&mode==='free'&&valid(hover))r.brick(hover,.48,true);r.render();
  if(t){let p=r.proj(t.x+t.w/2,.24+(t.y+1)*H+.32,t.z+t.d/2);ctx.fillStyle='#477d58';ctx.beginPath();ctx.moveTo(p[0]-7,p[1]-10);ctx.lineTo(p[0]+7,p[1]-10);ctx.lineTo(p[0],p[1]);ctx.fill();}
 }
@@ -424,21 +424,24 @@ function refresh(){ $('setTitle').textContent=setAt(setIndex).name;$('setCounter
  for(let n=1;n<=2;n++){let label=n===1?'bagLabel':'bagLabel2',sub=n===1?'bagSub':'bagSub2',btn=$(n===1?'bagButton':'bagButton2'),locked=n===2&&mode==='guide'&&step<bagBreak()&&!bagOpened[1];$(label).textContent=bagOpened[n-1]?n+'번 봉지 완료':locked?'2번 봉지 잠김':n+'번 봉지 열기';$(sub).textContent=bagOpened[n-1]?'개봉 완료 · '+bagParts(n).length+'개':locked?'1번 봉지를 먼저 조립해':'부품 '+bagParts(n).length+'개';btn.classList.toggle('open',bagOpened[n-1]);btn.disabled=locked}
  $('stepPill').textContent=mode==='free'?'자유 조립':step>=recipe.length?'완성!':waiting?'봉지 '+(needed||1):'봉지 '+stepBag()+' · '+(step+1)+' / '+recipe.length;
  $('task').textContent=!boxOpened?'새 블록 박스를 먼저 개봉해 줘!':waiting?(needed||1)+'번 봉지를 열어 줘!':mode==='free'?'부품을 끌어서 원하는 위치에 끼우세요.':!t?'작품 완성!':types[t.t].name+' · '+t.w+'×'+t.d;
- $('hint').textContent=!boxOpened?'상자를 개봉하고 봉지와 설명서를 꺼내 봐!':waiting?(needed===2?'1번 봉지 완성! 2번 봉지를 열어 봐.':'봉지를 뜯고 첫 부품을 골라 봐!'):removeMode?'분리할 가장 위쪽 부품을 선택해.':mode==='free'?'부품을 끌어 놓거나 빈 작업대를 눌러 보세요.':step===recipe.length?'완성! 다음 세트로 넘어갈 수 있어.':'부품을 잡아 초록색 위치에 끌어 놓아 봐!';
+ $('hint').textContent=!boxOpened?'상자를 개봉하고 봉지와 설명서를 꺼내 봐!':waiting?(needed===2?'1번 봉지 완성! 2번 봉지를 열어 봐.':'봉지를 뜯고 첫 부품을 골라 봐!'):removeMode?'분리할 가장 위쪽 부품을 선택해.':mode==='free'?'부품을 끌어 놓거나 빈 작업대를 눌러 보세요.':step===recipe.length?'완성! 다음 세트로 넘어갈 수 있어.':'필요한 부품을 작업대로 끌면 초록색 위치에 자동으로 맞춰져!';
  $('bookTitle').textContent='봉지 '+stepBag(page)+' · STEP '+(page+1);let pt=target(page);$('bookNote').textContent=pt?types[pt.t].name+' '+pt.w+'×'+pt.d+' · 1개':'완성';$('pageNo').textContent=(page+1)+' / '+recipe.length;$('prev').disabled=page===0;$('next').disabled=page===recipe.length-1;
  $('inventoryNote').textContent=waiting?'다음 봉지를 열어 줘.':opened?'잡고 작업대로 끌어 놓기':'박스에서 부품 봉지를 꺼내 봐.';
  $('parts').replaceChildren();
  if(opened){let order=types.map((_,i)=>i).filter(i=>qty(i)>0);if(t&&mode==='guide')order.sort((a,b)=>(b===t.t)-(a===t.t)||a-b);order.forEach(i=>{let type=types[i],button=document.createElement('button');button.className='part'+(selected===i?' selected':'')+(t&&t.t===i&&mode==='guide'?' needed':'');button.innerHTML='<span class="count">×'+qty(i)+'</span><canvas></canvas><b>'+type.name+'</b>';button.onclick=e=>{if(e.detail===0)choose(i)};button.onpointerdown=e=>startTrayDrag(e,i,button);$('parts').append(button);drawPart(button.querySelector('canvas'),i)})}
  $('rotatePart').classList.toggle('primary',selected>=0);$('remove').classList.toggle('primary',removeMode);drawStage();drawManual();save()}
 let toastTimer;function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2000)}
-function choose(i){if(!canBuild()||qty(i)<=0)return;selected=i;rot=0;removeMode=false;hover=null;refresh()}
+function guideRotation(i){const t=mode==='guide'?target(step):null;return t&&t.t===i?t.r:0}
+function choose(i){if(!canBuild()||qty(i)<=0)return;selected=i;rot=guideRotation(i);removeMode=false;hover=null;refresh()}
 function place(x,y){if(!canBuild()){showBag();return}if(removeMode){let best=null,dist=1e9;for(let b of blocks){if(blocks.some(q=>q.y===b.y+1&&overlap({...b,y:q.y},q)))continue;let p=sceneR.proj(b.x+b.w/2,.24+(b.y+1)*H,b.z+b.d/2),dd=Math.hypot(p[0]-x,p[1]-y);if(dd<dist){dist=dd;best=b}}if(best&&dist<sceneR.s*2){if(mode==='guide'&&best!==blocks.at(-1)){toast('설명서 조립은 마지막 부품부터 분리해.');return}blocks.splice(blocks.indexOf(best),1);if(mode==='guide')step=Math.max(0,step-1);page=Math.min(step,recipe.length-1);refresh()}return}
  if(selected<0||qty(selected)<=0){toast('먼저 부품을 골라 줘!');return}
  if(mode==='guide'){let t=target(step);if(!t)return;if(selected!==t.t){toast('설명서에 필요한 부품을 골라 줘.');return}
- let a=piece(selected,t.x,t.z,t.y,rot);if(a.w!==t.w||a.d!==t.d){toast('부품을 회전해서 방향을 맞춰 줘.');return}
- let p=sceneR.proj(t.x+t.w/2,.24+(t.y+1)*H,t.z+t.d/2);let ground=sceneR.proj(t.x+t.w/2,.24+t.y*H,t.z+t.d/2);
- if(Math.min(Math.hypot(p[0]-x,p[1]-y),Math.hypot(ground[0]-x,ground[1]-y))>sceneR.s*(1.3+Math.max(t.w,t.d)*.35)){toast('초록색 위치에 정확히 맞춰 줘.');return}
- if(!valid(t)){toast('이 위치에는 끼울 수 없어.');return}
+ // Guided assembly is magnetic across the worktable. The selected part must
+ // match the next instruction, but its exact position and rotation are snapped
+ // to the recipe. This avoids rejecting touch drops when the preview is offset
+ // above the finger, on rotated views, and on narrow mobile canvases.
+ rot=t.r;
+ if(!valid(t)){toast('아직 끼울 수 없는 단계야. 앞 부품을 확인해 줘.');return}
  blocks.push(t);step++;page=Math.min(step,recipe.length-1);selected=-1;rot=0;refresh();if(step===recipe.length){finishSet()}else if(step===bagBreak()&&!bagOpened[1]){toast('1번 봉지 완성! 이제 2번 봉지를 열어 볼까?');showBag(2)}else toast('딸깍! 잘 끼웠어.');
  }else{let b=pickFree(x,y);if(!b||!valid(b)){toast('돌기에 맞춰서 끼워 줘.');return}blocks.push(b);if(!qty(selected))selected=-1;refresh();toast('딸깍!')}}
 function pickFree(x,y){if(selected<0)return null;let temp=piece(selected,0,0,0,rot),best=null,dist=Infinity;for(let i=0;i<=8-temp.w;i++)for(let j=0;j<=8-temp.d;j++){let y0=highest(i,j,temp.w,temp.d),b=piece(selected,i,j,y0,rot),p=sceneR.proj(i+b.w/2,.24+y0*H,j+b.d/2),dd=Math.hypot(p[0]-x,p[1]-y);if(dd<dist&&valid(b)){dist=dd;best=b}}return dist<sceneR.s*2?best:null}
@@ -448,14 +451,47 @@ stage.onpointermove=e=>{const r=stage.getBoundingClientRect();if(trayDrag)return
 stage.onpointerup=e=>{if(!drag)return;let moved=drag.moved;drag=null;if(!moved){let r=stage.getBoundingClientRect();place(e.clientX-r.left,e.clientY-r.top)}};
 stage.onpointercancel=()=>drag=null;
 const floating=$('dragGhost'),floatingCanvas=$('dragCanvas');
-function startTrayDrag(e,i,button){if(e.button!==0||qty(i)<=0||!canBuild())return;e.preventDefault();let old=selected;selected=i;if(old!==i)rot=0;removeMode=false;hover=null;trayDrag={i,x:e.clientX,y:e.clientY,id:e.pointerId,moving:false,button};$('parts').querySelectorAll('.part').forEach(b=>b.classList.toggle('selected',b===button));button.setPointerCapture(e.pointerId);$('rotatePart').classList.add('primary')}
+function startTrayDrag(e,i,button){if(e.button!==0||qty(i)<=0||!canBuild())return;e.preventDefault();let old=selected;selected=i;if(mode==='guide'||old!==i)rot=guideRotation(i);removeMode=false;hover=null;trayDrag={i,x:e.clientX,y:e.clientY,id:e.pointerId,moving:false,snapping:false,button};$('parts').querySelectorAll('.part').forEach(b=>b.classList.toggle('selected',b===button));button.setPointerCapture(e.pointerId);$('rotatePart').classList.add('primary')}
 function drawGhost(){let t=types[selected],b=piece(selected,0,0,0,rot),r=renderer(floatingCanvas,{a:yaw,p:pitch,s:Math.min(104/(b.w+b.d+1),85/(Math.max(b.w,b.d)+1)),center:0,oy:50,ox:64});r.brick({...b,x:-b.w/2,z:-b.d/2});r.render()}
-function positionGhost(x,y){floating.style.left=x+'px';floating.style.top=y+'px';let r=stage.getBoundingClientRect(),inside=x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;floating.classList.toggle('overstage',inside);if(inside&&mode==='guide'){let t=target(step);if(t&&t.t===selected){let p=sceneR.proj(t.x+t.w/2,.24+(t.y+1)*H,t.z+t.d/2);floating.classList.toggle('snap',Math.hypot(p[0]-(x-r.left),p[1]-(y-r.top))<sceneR.s*1.35)}}else floating.classList.remove('snap')}
+// Touch preview sits above the contact point. Accept the whole visible table
+// and a small edge margin when either the finger or the floating brick is there.
+function guideDropZone(x,y,r){
+ const inset=12,previewOffset=38;
+ const inRect=(a,b)=>a>=r.left-inset&&a<=r.right+inset&&b>=r.top-inset&&b<=r.bottom+inset;
+ return inRect(x,y)||inRect(x,y-previewOffset);
+}
+function positionGhost(x,y){
+ let r=stage.getBoundingClientRect(),inside=mode==='guide'?guideDropZone(x,y,r):x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
+ let t=mode==='guide'?target(step):null, snapped=!!(inside&&t&&t.t===selected&&valid(t));
+ floating.classList.toggle('overstage',inside);floating.classList.toggle('snap',snapped);
+ if(trayDrag&&trayDrag.snapping!==snapped){trayDrag.snapping=snapped;drawStage()}
+ if(snapped){
+  let p=sceneR.proj(t.x+t.w/2,.24+(t.y+1)*H+.16,t.z+t.d/2);
+  floating.style.left=(r.left+p[0])+'px';floating.style.top=(r.top+p[1]+8)+'px';
+  floatingCanvas.style.opacity='0';floating.querySelector('span').textContent='놓으면 딸깍!';
+ }else{
+  floating.style.left=x+'px';floating.style.top=y+'px';floatingCanvas.style.opacity='1';
+ }
+}
 window.addEventListener('pointermove',e=>{if(!trayDrag||e.pointerId!==trayDrag.id)return;if(!trayDrag.moving&&Math.hypot(e.clientX-trayDrag.x,e.clientY-trayDrag.y)>6){trayDrag.moving=true;floating.hidden=false;drawGhost()}if(trayDrag.moving){e.preventDefault();positionGhost(e.clientX,e.clientY);let r=stage.getBoundingClientRect();if(e.clientY<95&&r.top<30)window.scrollBy(0,-12);else if(e.clientY>innerHeight-55&&r.bottom>innerHeight)window.scrollBy(0,12)}},{passive:false});
-function endTray(e,cancel=false){if(!trayDrag||e.pointerId!==trayDrag.id)return;let v=trayDrag;trayDrag=null;floating.hidden=true;floating.classList.remove('snap','overstage');if(cancel){refresh();return}let r=stage.getBoundingClientRect();if(v.moving&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){place(e.clientX-r.left,e.clientY-r.top)}else{refresh();if(v.moving)toast('작업대 위에 블록을 놓아 봐.')}} 
+function endTray(e,cancel=false){
+ if(!trayDrag||e.pointerId!==trayDrag.id)return;
+ let v=trayDrag;trayDrag=null;floating.hidden=true;floating.classList.remove('snap','overstage');floatingCanvas.style.opacity='1';
+ if(cancel){refresh();return}
+ let r=stage.getBoundingClientRect();
+ let inside=mode==='guide'?guideDropZone(e.clientX,e.clientY,r):e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
+ // Some mobile browsers deliver only the final move before pointerup.
+ let moved=v.moving||Math.hypot(e.clientX-v.x,e.clientY-v.y)>6;
+ if(moved&&inside){
+  selected=v.i;if(mode==='guide')rot=guideRotation(v.i);
+  place(e.clientX-r.left,e.clientY-r.top);
+  // A rejected wrong piece must not leave an old snap preview on the table.
+  drawStage();
+ }else{refresh();if(moved)toast('작업대 위에 블록을 놓아 봐.')}
+}
 window.addEventListener('pointerup',e=>endTray(e));window.addEventListener('pointercancel',e=>endTray(e,true));
 $('turnL').onclick=()=>{yaw-=Math.PI/5;drawStage()};$('turnR').onclick=()=>{yaw+=Math.PI/5;drawStage()};$('zoomIn').onclick=()=>{zoom=Math.min(1.6,zoom+.15);drawStage()};$('zoomOut').onclick=()=>{zoom=Math.max(.65,zoom-.15);drawStage()};
-$('rotatePart').onclick=()=>{if(selected<0){toast('부품을 먼저 골라 줘.');return}rot=(rot+1)%4;toast('부품을 90° 회전했어.');hover=null;drawStage()};
+$('rotatePart').onclick=()=>{if(selected<0){toast('부품을 먼저 골라 줘.');return}if(mode==='guide'&&target(step)?.t===selected){rot=guideRotation(selected);toast('설명서 방향에 자동으로 맞췄어!')}else{rot=(rot+1)%4;toast('부품을 90° 회전했어.')}hover=null;drawStage()};
 $('undo').onclick=()=>{if(blocks.length){blocks.pop();if(mode==='guide')step=Math.max(0,step-1);page=Math.min(step,recipe.length-1);refresh()}};
 $('remove').onclick=()=>{removeMode=!removeMode;selected=-1;refresh()};
 $('reset').onclick=()=>{if(confirm('작품과 봉지를 처음 상태로 돌릴까?')){blocks=[];step=page=0;selected=-1;rot=0;opened=false;bagOpened=[false,false];boxOpened=false;tear=0;spilled=false;removeMode=false;refresh()}};
